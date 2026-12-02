@@ -19,7 +19,7 @@ khata-core aims to be a ledger that stays correct and keeps working with no inte
 
 ## Status
 
-Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions and a local Postgres 16 via Docker Compose. See [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
+Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions, a local Postgres 16 via Docker Compose, and the design documentation: architecture, the double-entry model and the first two decision records. See [docs/architecture.md](docs/architecture.md) for how it fits together, [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
 
 ## Stack
 
@@ -52,6 +52,9 @@ Useful scripts:
 apps/        Applications (API and web client, added in later sessions)
 packages/
   ledger/    Pure domain logic, no I/O
+docs/
+  architecture.md  Components, double-entry model, tenancy, data model
+  adr/             Architecture decision records
 ```
 
 More packages and the database migrations appear as the roadmap progresses.

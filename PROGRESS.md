@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S3** (not started)
-- Sessions completed: 2 of 44
-- Last updated: 2026-11-20
+- Current session: **S4** (not started)
+- Sessions completed: 3 of 44
+- Last updated: 2026-12-02
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S3: Architecture and domain model docs (2026-12-02)
+
+- Done: `docs/architecture.md` with a component diagram, the double-entry model, the chart of accounts, transaction templates with a worked example, a Mermaid ER diagram of the planned schema, the tenancy model, online and offline data flow, and a list of system invariants. ADR 0001 (monorepo and stack) and ADR 0002 (money as integer minor units). README status and layout updated.
+- Decisions: parties are not accounts. Receivables and Payables are control accounts and postings carry an optional `party_id`, which gives per-party running balances without a growing chart of accounts. Debits are positive and credits negative so the zero-sum rule is plain integer equality. `postings.shop_id` is duplicated from the transaction so RLS is a simple equality check, with composite foreign keys keeping everything in one shop. `transactions.reverses_id` is unique so double reversal is impossible in the database. Amounts cross the JSON boundary as integer strings, and `Money` will wrap `bigint` (settled in S5).
+- Follow-ups: the ER diagram is a plan; S4 may adjust column details and should update the diagram if it does. Hamid still needs to run `npm run dev:db` once locally (Docker is not available in the build workspace). CI on `main` was confirmed green after S2.
+- Commits: `docs: add architecture overview, ER diagram and ADRs 0001 and 0002`.
 
 ### S2: CI and local dev environment (2026-11-20)
 
