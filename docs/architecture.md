@@ -1,0 +1,211 @@
+# Architecture
+
+This document describes how khata-core is put together and why. It covers the components, the double-entry model, tenancy and the planned data flow. Sections about code that does not exist yet are marked as planned; the README and `PROGRESS.md` say what has been built.
+
+## Components
+
+```mermaid
+flowchart LR
+  subgraph Device["Shopkeeper device (offline-capable)"]
+    UI["apps/web<br/>React UI"]
+    Store[("IndexedDB<br/>local state + op queue")]
+    SC["packages/sync-client<br/>push / pull loop"]
+    UI --> Store
+    UI --> SC
+    SC --> Store
+  end
+
+  subgraph Server["Server"]
+    API["apps/api<br/>Fastify + Zod"]
+    DB[("PostgreSQL 16<br/>RLS, triggers")]
+    API --> DB
+  end
+
+  subgraph Shared["Shared packages (no I/O)"]
+    Ledger["packages/ledger<br/>Money, postings, validation"]
+    Proto["packages/sync-protocol<br/>operations, clocks, merge rules"]
+  end
+
+  SC <-->|"HTTPS: push / pull"| API
+  UI -. uses .-> Ledger
+  API -. uses .-> Ledger
+  API -. uses .-> Proto
+  SC -. uses .-> Proto
+```
+
+| Component                | Responsibility                                                                          | Status  |
+| ------------------------ | --------------------------------------------------------------------------------------- | ------- |
+| `packages/ledger`        | Pure domain logic: `Money`, transactions, postings and their validation. No I/O.        | started |
+| `packages/sync-protocol` | Operation envelopes, hybrid logical clocks and merge rules shared by client and server. | planned |
+| `packages/sync-client`   | Storage-agnostic client sync engine: local queue, push and pull, retry.                 | planned |
+| `apps/api`               | HTTP API: auth, tenancy, transactions, parties, reports, sync endpoints.                | planned |
+| `apps/web`               | React client that reads and writes local storage first and syncs in the background.     | planned |
+| `db/migrations`          | Plain SQL migrations, the source of truth for the schema and its integrity rules.       | planned |
+
+The domain package has no dependency on Fastify, Kysely or the browser. The same validation code runs on the device before an entry is queued and on the server before it is posted, so the two cannot disagree about what a valid transaction is.
+
+## Double-entry model
+
+A **transaction** is a business event, for example "Ali took goods worth Rs 1,200 on credit". It is made of two or more **postings**. Each posting moves an amount into or out of one **account**.
+
+- Amounts are signed integers in minor units (paisa). A positive amount is a **debit**, a negative amount is a **credit**.
+- The postings of one transaction sum to exactly zero. This is checked in the domain layer and again by a deferred constraint trigger in PostgreSQL, so no code path can persist an unbalanced transaction.
+- All postings of one transaction share one currency (default PKR).
+- Posted transactions and postings are immutable. A mistake is corrected by a **reversal**: a new transaction with opposite postings that references the original. The original is never touched, and a transaction can be reversed at most once.
+
+### Accounts and parties
+
+Every shop gets a small chart of accounts created on registration:
+
+| Account        | Type      | Increases with |
+| -------------- | --------- | -------------- |
+| Cash           | asset     | debit          |
+| Receivables    | asset     | debit          |
+| Payables       | liability | credit         |
+| Sales          | income    | credit         |
+| Purchases      | expense   | debit          |
+| Other expenses | expense   | debit          |
+
+**Parties** are customers and suppliers. A party is not an account. Instead, postings to Receivables or Payables carry an optional `party_id`, which makes Receivables and Payables control accounts with a sub-ledger per party. A customer's balance is the sum of the postings to Receivables that carry that customer's id. This keeps the chart of accounts small and fixed while still giving a per-person running balance.
+
+### Transaction templates
+
+The API takes high-level templates and expands them into balanced postings. Debits are positive, credits negative.
+
+| Template              | Debit                  | Credit                 |
+| --------------------- | ---------------------- | ---------------------- |
+| Credit given (udhaar) | Receivables (customer) | Sales                  |
+| Sale for cash         | Cash                   | Sales                  |
+| Payment received      | Cash                   | Receivables (customer) |
+| Purchase on credit    | Purchases              | Payables (supplier)    |
+| Purchase for cash     | Purchases              | Cash                   |
+| Payment to supplier   | Payables (supplier)    | Cash                   |
+| Expense               | Other expenses         | Cash                   |
+
+Worked example: Ali takes goods worth Rs 1,200 on credit, then pays Rs 500.
+
+| Transaction     | Account     | Party | Amount (paisa) |
+| --------------- | ----------- | ----- | -------------- |
+| 1. Credit given | Receivables | Ali   | +120000        |
+|                 | Sales       |       | -120000        |
+| 2. Payment      | Cash        |       | +50000         |
+|                 | Receivables | Ali   | -50000         |
+
+Ali's balance is 120000 - 50000 = 70000 paisa, so he owes Rs 700. Summed across every account, all postings total zero. That is the trial balance, which the system checks as an invariant.
+
+## Data model
+
+The diagram shows the schema planned for session S4. Column lists are abridged to the ones that carry the design.
+
+```mermaid
+erDiagram
+  shops ||--o{ users : "has"
+  shops ||--o{ accounts : "has"
+  shops ||--o{ parties : "has"
+  shops ||--o{ transactions : "has"
+  shops ||--o{ postings : "has"
+  transactions ||--|{ postings : "consists of"
+  accounts ||--o{ postings : "receives"
+  parties ||--o{ postings : "sub-ledger"
+  transactions |o--o| transactions : "reverses"
+
+  shops {
+    uuid id PK
+    text name
+    text currency
+    timestamptz created_at
+  }
+  users {
+    uuid id PK
+    uuid shop_id FK
+    text email
+    text password_hash
+    text role
+  }
+  accounts {
+    uuid id PK
+    uuid shop_id FK
+    text code
+    text name
+    text type
+  }
+  parties {
+    uuid id PK
+    uuid shop_id FK
+    text kind
+    text name
+    text phone
+    boolean archived
+  }
+  transactions {
+    uuid id PK
+    uuid shop_id FK
+    text kind
+    date occurred_on
+    text memo
+    uuid reverses_id FK
+    timestamptz created_at
+  }
+  postings {
+    uuid id PK
+    uuid shop_id FK
+    uuid transaction_id FK
+    uuid account_id FK
+    uuid party_id FK
+    bigint amount_minor
+    text currency
+  }
+```
+
+Design points:
+
+- Primary keys are UUIDv7. They are time-ordered, so inserts stay index-friendly, and they can be generated on a device that is offline.
+- `postings.amount_minor` is a `bigint` and the sign carries debit or credit. A check constraint forbids zero amounts.
+- `postings.shop_id` is duplicated from the transaction so that Row-Level Security policies can be a simple equality check, and a composite foreign key ensures a posting, its transaction, its account and its party all belong to the same shop.
+- `transactions.reverses_id` is unique, which makes a second reversal of the same transaction impossible at the database level.
+
+## Tenancy
+
+Every table that holds shop data has a `shop_id` column. Isolation is enforced by PostgreSQL Row-Level Security, not only by application `WHERE` clauses.
+
+1. The API authenticates the request and reads the shop id from the verified token, never from the request body.
+2. For each request it opens a transaction and sets the tenant with `SET LOCAL app.shop_id = '<uuid>'`.
+3. RLS policies on every tenant table allow a row only when `shop_id = current_setting('app.shop_id')::uuid`, for both reads and writes.
+4. The application connects as a role that does not own the tables and cannot bypass RLS.
+
+If application code forgets a filter, the database still refuses to return another shop's rows. Tests in session S14 attempt cross-shop access, including with crafted ids.
+
+## Data flow
+
+**Recording a payment online** (planned):
+
+1. The client builds a "payment received" template with a client-generated UUIDv7 and an `Idempotency-Key`.
+2. The API validates the body with Zod and authorizes the user.
+3. In one database transaction the tenant is set, the template is expanded into postings, the domain layer checks the balance, the rows are inserted and the deferred trigger re-checks the sum at commit.
+4. A retry with the same `Idempotency-Key` returns the stored result instead of posting twice.
+
+**Recording a payment offline** (planned):
+
+1. The web client applies the entry to IndexedDB immediately and appends it to a local operation queue.
+2. When a connection is available the sync client pushes queued operations. The server validates and records them in an operation log with server-assigned sequence numbers.
+3. The client pulls operations from other devices since its last cursor and applies them locally.
+
+Ledger entries are append-only, so they never conflict: the same set of entries always produces the same balances regardless of arrival order. Editable fields such as a party's name use field-level last-writer-wins with hybrid logical clocks. The sync design is written up in session S21.
+
+## Invariants
+
+These are the properties the tests exist to protect.
+
+1. Every transaction's postings sum to zero.
+2. Money is never a float and never mixes currencies within a transaction.
+3. Posted rows are never updated or deleted.
+4. A transaction is reversed at most once.
+5. A shop can never read or write another shop's rows.
+6. Replaying a write with the same idempotency key has no additional effect.
+7. Across all accounts of a shop, postings sum to zero (the trial balance).
+8. After sync, all devices of a shop converge to the same state.
+
+## Decisions
+
+- [ADR 0001: Monorepo and stack](adr/0001-monorepo-and-stack.md)
+- [ADR 0002: Money as integer minor units](adr/0002-money-as-integer-minor-units.md)
