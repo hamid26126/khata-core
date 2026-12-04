@@ -17,19 +17,25 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",
-    "test": "vitest run",
+    "test": "vitest run --project unit",
     "test:watch": "vitest",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run test",
     "dev:db": "docker compose up -d --wait db",
     "dev:db:stop": "docker compose stop db",
-    "dev:db:reset": "docker compose down -v"
+    "dev:db:reset": "docker compose down -v",
+    "test:integration": "vitest run --project integration",
+    "test:all": "vitest run",
+    "db:migrate": "node --experimental-strip-types packages/db/src/cli.ts up",
+    "db:migrate:down": "node --experimental-strip-types packages/db/src/cli.ts down"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^22.20.5",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.10.1",
+    "testcontainers": "^12.2.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.1"
