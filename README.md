@@ -19,7 +19,7 @@ khata-core aims to be a ledger that stays correct and keeps working with no inte
 
 ## Status
 
-Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions, a local Postgres 16 via Docker Compose, and the design documentation: architecture, the double-entry model and the first two decision records. See [docs/architecture.md](docs/architecture.md) for how it fits together, [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
+Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions, a local Postgres 16 via Docker Compose, the design documentation (architecture, the double-entry model and three decision records) and database schema v1: plain SQL migrations for shops, users, accounts, parties, transactions and postings, with integration tests that attack the constraints against a real PostgreSQL. See [docs/architecture.md](docs/architecture.md) for how it fits together, [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
 
 ## Stack
 
@@ -34,17 +34,22 @@ npm install
 npm run check   # lint, format check, typecheck, tests
 cp .env.example .env
 npm run dev:db  # Postgres on localhost:5432 (user, password and database: khata)
+export DATABASE_URL=postgres://khata:khata@localhost:5432/khata
+npm run db:migrate
 ```
 
 Useful scripts:
 
-| Command              | What it does                     |
-| -------------------- | -------------------------------- |
-| `npm run lint`       | ESLint with type-aware rules     |
-| `npm run format`     | Format everything with Prettier  |
-| `npm run typecheck`  | TypeScript across all workspaces |
-| `npm test`           | Run all tests once with Vitest   |
-| `npm run test:watch` | Run tests in watch mode          |
+| Command                    | What it does                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `npm run lint`             | ESLint with type-aware rules                                                  |
+| `npm run format`           | Format everything with Prettier                                               |
+| `npm run typecheck`        | TypeScript across all workspaces                                              |
+| `npm test`                 | Unit tests (no database needed)                                               |
+| `npm run test:integration` | Database tests: start Postgres via Testcontainers, or set `TEST_DATABASE_URL` |
+| `npm run db:migrate`       | Apply pending migrations to `DATABASE_URL`                                    |
+| `npm run db:migrate:down`  | Revert the latest migration                                                   |
+| `npm run test:watch`       | Run tests in watch mode                                                       |
 
 ## Repository layout
 
@@ -52,12 +57,15 @@ Useful scripts:
 apps/        Applications (API and web client, added in later sessions)
 packages/
   ledger/    Pure domain logic, no I/O
+  db/        Migration runner and integration test harness
+db/
+  migrations/  Plain SQL migrations (schema and integrity rules)
 docs/
   architecture.md  Components, double-entry model, tenancy, data model
   adr/             Architecture decision records
 ```
 
-More packages and the database migrations appear as the roadmap progresses.
+More packages appear as the roadmap progresses.
 
 ## License
 

@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S4** (not started)
-- Sessions completed: 3 of 44
-- Last updated: 2026-12-02
+- Current session: **S5** (not started)
+- Sessions completed: 4 of 44
+- Last updated: 2026-12-04
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S4: Database schema v1 (2026-12-04)
+
+- Done: plain SQL migrations in `db/migrations` for `uuid_generate_v7()`, `shops`, `users`, `accounts`, `parties`, `transactions` and `postings`, with check constraints, composite foreign keys that keep every row inside one shop, a unique partial index that blocks double reversal, and indexes for the planned queries. New `packages/db` with `migrate()` (node-pg-migrate), a CLI (`npm run db:migrate`, `db:migrate:down`) and the test harness `startTestDatabase()`. 26 integration tests that attack the constraints in SQL, check UUIDv7 format and ordering, and run the whole migration chain up, down and up again. CI gets a separate database integration job on a Postgres 16 service container. ADR 0003, architecture doc, ER diagram and README updated.
+- Decisions: plain SQL migrations rather than a schema builder, because the integrity rules are the point of the project (ADR 0003). Tests split into unit (`npm test`, no database) and `*.integration.test.ts` (`npm run test:integration`) using Vitest projects. The harness uses Testcontainers by default and a throwaway database on `TEST_DATABASE_URL` when set; CI uses the second route. User emails are unique across shops and must be lower-case, since login happens before the shop is known. Transaction `kind` and account `type` are check-constrained text rather than enums, which are painful to change in migrations.
+- Follow-ups: the Testcontainers path could not be run here because the Docker daemon is unavailable in the build workspace. The integration tests were run against a local PostgreSQL 16.15 through `TEST_DATABASE_URL` and the CI job uses the same route, but Hamid should run `npm run test:integration` once locally with Docker to confirm the Testcontainers path. `npm audit` (all dependencies) reports two moderate advisories in `glob` and `minimatch` under node-pg-migrate; CI audits production dependencies at the `high` level so it stays green. Revisit in S38. Confirm the new CI job is green on GitHub after this push. The balance and immutability triggers are S7 and Row-Level Security is S14, so the schema does not yet enforce zero-sum.
+- Commits: `feat(db): add schema v1 migrations, runner and Postgres test harness`; `docs: add ADR 0003, update architecture and README, mark S4 complete`.
 
 ### S3: Architecture and domain model docs (2026-12-02)
 

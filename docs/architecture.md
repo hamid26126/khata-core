@@ -40,7 +40,8 @@ flowchart LR
 | `packages/sync-client`   | Storage-agnostic client sync engine: local queue, push and pull, retry.                 | planned |
 | `apps/api`               | HTTP API: auth, tenancy, transactions, parties, reports, sync endpoints.                | planned |
 | `apps/web`               | React client that reads and writes local storage first and syncs in the background.     | planned |
-| `db/migrations`          | Plain SQL migrations, the source of truth for the schema and its integrity rules.       | planned |
+| `db/migrations`          | Plain SQL migrations, the source of truth for the schema and its integrity rules.       | started |
+| `packages/db`            | Migration runner and the PostgreSQL integration test harness.                           | started |
 
 The domain package has no dependency on Fastify, Kysely or the browser. The same validation code runs on the device before an entry is queued and on the server before it is posted, so the two cannot disagree about what a valid transaction is.
 
@@ -95,7 +96,7 @@ Ali's balance is 120000 - 50000 = 70000 paisa, so he owes Rs 700. Summed across 
 
 ## Data model
 
-The diagram shows the schema planned for session S4. Column lists are abridged to the ones that carry the design.
+The diagram shows schema v1 as created by the migrations in `db/migrations` (session S4). Column lists are abridged to the ones that carry the design. Balance enforcement, immutability and Row-Level Security are added by later migrations (S7 and S14).
 
 ```mermaid
 erDiagram
@@ -121,6 +122,7 @@ erDiagram
     text email
     text password_hash
     text role
+    timestamptz created_at
   }
   accounts {
     uuid id PK
@@ -128,6 +130,7 @@ erDiagram
     text code
     text name
     text type
+    timestamptz created_at
   }
   parties {
     uuid id PK
@@ -135,7 +138,10 @@ erDiagram
     text kind
     text name
     text phone
+    text notes
     boolean archived
+    timestamptz created_at
+    timestamptz updated_at
   }
   transactions {
     uuid id PK
@@ -159,7 +165,8 @@ erDiagram
 
 Design points:
 
-- Primary keys are UUIDv7. They are time-ordered, so inserts stay index-friendly, and they can be generated on a device that is offline.
+- Primary keys are UUIDv7. They are time-ordered, so inserts stay index-friendly, and they can be generated on a device that is offline. The database default is the `uuid_generate_v7()` function; a client-supplied id is accepted as is.
+- User emails are unique across all shops and stored lower-case, because login looks the user up before the shop is known.
 - `postings.amount_minor` is a `bigint` and the sign carries debit or credit. A check constraint forbids zero amounts.
 - `postings.shop_id` is duplicated from the transaction so that Row-Level Security policies can be a simple equality check, and a composite foreign key ensures a posting, its transaction, its account and its party all belong to the same shop.
 - `transactions.reverses_id` is unique, which makes a second reversal of the same transaction impossible at the database level.
@@ -209,3 +216,4 @@ These are the properties the tests exist to protect.
 
 - [ADR 0001: Monorepo and stack](adr/0001-monorepo-and-stack.md)
 - [ADR 0002: Money as integer minor units](adr/0002-money-as-integer-minor-units.md)
+- [ADR 0003: Plain SQL migrations with node-pg-migrate](adr/0003-plain-sql-migrations.md)
