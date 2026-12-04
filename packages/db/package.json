@@ -1,0 +1,19 @@
+{
+  "name": "@khata/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Database migrations runner and integration test harness for khata-core.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  },
+  "dependencies": {
+    "node-pg-migrate": "^9.0.0",
+    "pg": "^8.23.1"
+  }
+}
