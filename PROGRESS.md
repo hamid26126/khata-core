@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S5** (not started)
-- Sessions completed: 4 of 44
-- Last updated: 2026-12-04
+- Current session: **S6** (not started)
+- Sessions completed: 5 of 44
+- Last updated: 2026-12-06
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S5: Money and core value types (2026-12-06)
+
+- Done: in `packages/ledger`, an immutable `Money` value (add, subtract, negate, compare, sum, JSON round trip), `formatMoney` for PKR, a typed `LedgerError` with stable codes, and branded `AccountId`, `TransactionId` and `PartyId` types with UUIDv7 parsers. Unit and fast-check property tests; the unit suite went from 2 tests to 82. CI on `main` was confirmed green for S4, including the database integration job.
+- Decisions: `Money` is bounded to the database `bigint` range, so overflow fails in the domain. `Money.sum` checks the range only on the final total, so its result does not depend on order. `equals` throws across currencies, like `compare`, as ADR 0002 requires. The wire form is `{ amount, currency }` with canonical integer strings only. Formatting uses thousands grouping (`Rs 1,234,567.89`, not lakh grouping), is done on the integer without `Intl`, and rejects non-PKR currencies because their minor units may differ. Parsing what a shopkeeper types is left to the web client sessions.
+- Follow-ups: Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `5a299ec` feat(ledger): add currency-safe Money value type and PKR formatting; `d556941` feat(ledger): add branded UUIDv7 types for account, transaction and party ids; plus a docs commit with the README and tracker updates.
 
 ### S4: Database schema v1 (2026-12-04)
 
@@ -54,4 +61,6 @@ _None._
 
 ## Roadmap changes
 
-_None. Record any session that was split, merged, reordered or dropped, with the reason._
+- 2026-12-06: renumbered the ADRs planned in S9, S15, S18 and S21 to 0004 to 0007, because 0003 was taken by the migrations decision in S4.
+
+_Record any session that was split, merged, reordered or dropped, with the reason._

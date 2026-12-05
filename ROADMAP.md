@@ -12,14 +12,14 @@ Legend: each session lists the outcome. Tests are part of every session, not a s
 - [x] **S2. CI and local dev environment.** GitHub Actions (lint, typecheck, test), `docker-compose.yml` with Postgres 16, `npm run dev:db`, status badges in README.
 - [x] **S3. Architecture and domain model docs.** `docs/architecture.md` (components, tenancy, double-entry model), ADR 0001 (monorepo and stack), ADR 0002 (money as integer minor units), ER diagram in Mermaid.
 - [x] **S4. Database schema v1.** Migration runner, migrations for `shops`, `users`, `accounts`, `parties`, `transactions`, `postings`, with constraints, indexes and UUIDv7 IDs. Integration test harness with Testcontainers.
-- [ ] **S5. Money and core value types.** `packages/ledger`: `Money` (integer minor units, currency-safe add/sub/compare, formatting for PKR), `AccountId`/`TransactionId` types, exhaustive unit tests and property tests.
+- [x] **S5. Money and core value types.** `packages/ledger`: `Money` (integer minor units, currency-safe add/sub/compare, formatting for PKR), `AccountId`/`TransactionId` types, exhaustive unit tests and property tests.
 
 ## Week 2: Ledger core
 
 - [ ] **S6. Transaction and posting domain model.** Build and validate transactions in the pure domain layer: at least two postings, zero-sum, single currency, positive/negative sign convention.
 - [ ] **S7. Database-level balance enforcement.** Deferred constraint trigger guaranteeing zero-sum per transaction, plus immutability triggers (no UPDATE/DELETE on posted rows). Tests that try to violate each rule directly in SQL.
 - [ ] **S8. Ledger repository.** Kysely-based repository: post a transaction atomically, fetch by id, list by account with cursor pagination. Integration tests.
-- [ ] **S9. Reversals and corrections.** Reversal transactions that reference the original, prevent double reversal, preserve audit trail. ADR 0003 on immutability and corrections.
+- [ ] **S9. Reversals and corrections.** Reversal transactions that reference the original, prevent double reversal, preserve audit trail. ADR 0004 on immutability and corrections.
 - [ ] **S10. Balances and trial balance.** Account balance queries, running balance per party, trial balance (all accounts sum to zero). Property test: random transaction sequences always keep the trial balance at zero.
 
 ## Week 3: API foundation, auth, tenancy
@@ -28,19 +28,19 @@ Legend: each session lists the outcome. Tests are part of every session, not a s
 - [ ] **S12. Error model and validation.** Typed domain errors, central error handler, consistent error envelope, Zod request validation, OpenAPI generation.
 - [ ] **S13. Authentication.** Registration (creates a shop and owner), login, argon2 hashing, JWT access tokens, rotating refresh tokens with reuse detection. Tests for the token lifecycle.
 - [ ] **S14. Multi-tenancy with Row-Level Security.** RLS policies on every tenant table, per-request tenant context, tests proving one shop can never read or write another shop's data (including via crafted IDs).
-- [ ] **S15. Roles and authorization.** Owner and staff roles, permission checks (staff cannot reverse transactions or manage users), user invitation endpoint. ADR 0004 on tenancy and authorization.
+- [ ] **S15. Roles and authorization.** Owner and staff roles, permission checks (staff cannot reverse transactions or manage users), user invitation endpoint. ADR 0005 on tenancy and authorization.
 
 ## Week 4: Core API features
 
 - [ ] **S16. Parties API.** CRUD for customers and suppliers (name, phone, notes), soft archive, search, cursor pagination.
 - [ ] **S17. Transactions API.** `POST /transactions` for credit given, payment received, purchase and expense using typed templates that expand into balanced postings. Integration tests through HTTP.
-- [ ] **S18. Idempotency.** `Idempotency-Key` handling with stored request fingerprints and responses, correct behaviour under concurrent duplicate requests, expiry job. ADR 0005.
+- [ ] **S18. Idempotency.** `Idempotency-Key` handling with stored request fingerprints and responses, correct behaviour under concurrent duplicate requests, expiry job. ADR 0006.
 - [ ] **S19. Balance and history endpoints.** Party ledger with running balance, shop-level summary (total receivable, payable, cash), date range filters.
 - [ ] **S20. Audit log and API polish.** Append-only audit log of security-relevant actions, request metadata, published OpenAPI spec, Postman or `.http` examples in `docs/`.
 
 ## Week 5: Offline sync design and server
 
-- [ ] **S21. Sync design doc.** `docs/sync.md` and ADR 0006: operation log model, device IDs, hybrid logical clocks, per-entity merge rules, why ledger entries are append-only and conflict-free while party edits use field-level last-writer-wins.
+- [ ] **S21. Sync design doc.** `docs/sync.md` and ADR 0007: operation log model, device IDs, hybrid logical clocks, per-entity merge rules, why ledger entries are append-only and conflict-free while party edits use field-level last-writer-wins.
 - [ ] **S22. Hybrid logical clock and operation types.** `packages/sync-protocol`: HLC implementation, operation envelope types, serialization, validation. Heavy unit and property tests (clock drift, ordering, tie-breaks).
 - [ ] **S23. Server operation log and push endpoint.** Migration for the operation log with server-assigned sequence numbers, `POST /sync/push` that validates, applies and records a batch atomically and idempotently.
 - [ ] **S24. Pull endpoint and cursors.** `GET /sync/pull?since=` with cursor semantics, pagination, per-shop filtering, tombstones for archived parties.
