@@ -10,3 +10,15 @@ export {
   type TransactionId,
 } from './ids.js';
 export { MAX_AMOUNT_MINOR, MIN_AMOUNT_MINOR, Money, type MoneyJson } from './money.js';
+export {
+  buildTransaction,
+  credit,
+  debit,
+  MAX_MEMO_LENGTH,
+  type Posting,
+  type PostingInput,
+  TRANSACTION_KINDS,
+  type Transaction,
+  type TransactionInput,
+  type TransactionKind,
+} from './transaction.js';
