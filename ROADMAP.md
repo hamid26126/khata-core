@@ -16,7 +16,7 @@ Legend: each session lists the outcome. Tests are part of every session, not a s
 
 ## Week 2: Ledger core
 
-- [ ] **S6. Transaction and posting domain model.** Build and validate transactions in the pure domain layer: at least two postings, zero-sum, single currency, positive/negative sign convention.
+- [x] **S6. Transaction and posting domain model.** Build and validate transactions in the pure domain layer: at least two postings, zero-sum, single currency, positive/negative sign convention.
 - [ ] **S7. Database-level balance enforcement.** Deferred constraint trigger guaranteeing zero-sum per transaction, plus immutability triggers (no UPDATE/DELETE on posted rows). Tests that try to violate each rule directly in SQL.
 - [ ] **S8. Ledger repository.** Kysely-based repository: post a transaction atomically, fetch by id, list by account with cursor pagination. Integration tests.
 - [ ] **S9. Reversals and corrections.** Reversal transactions that reference the original, prevent double reversal, preserve audit trail. ADR 0004 on immutability and corrections.

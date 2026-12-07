@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S6** (not started)
-- Sessions completed: 5 of 44
-- Last updated: 2026-12-06
+- Current session: **S7** (not started)
+- Sessions completed: 6 of 44
+- Last updated: 2026-12-07
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S6: Transaction and posting domain model (2026-12-07)
+
+- Done: `packages/ledger` gets `buildTransaction`, the `Transaction` and `Posting` types, the transaction kinds, and `debit` and `credit` helpers. Validation covers at least two postings, no zero amounts, a single currency, a zero sum, a real calendar date, a memo of at most 500 characters, and the rule that only reversals carry a `reversesId` (never their own id). Unit tests plus fast-check properties: balanced input is always accepted, nudging any amount is always rejected as unbalanced, and posting order does not matter. Unit tests went from 82 to 109.
+- Decisions: the constants and rules mirror the S4 check constraints, so the domain and the database cannot disagree. A built `Transaction` is deeply frozen and only `buildTransaction` creates one, so holding one proves it was validated. `occurredOn` stays a `YYYY-MM-DD` string, the shop's own calendar day, because converting to an instant would move it across midnight. Callers pass plain strings for ids and the builder parses them. `credit` takes a positive amount and stores it negated, which keeps the sign convention in one place. Mixed currencies fail with `CURRENCY_MISMATCH` even when each currency nets to zero. Whether the accounts and parties exist, or belong to one shop, is a database and repository concern (S8, S14).
+- Follow-ups: none. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(ledger): validate balanced, single-currency transactions in the domain layer`; plus a docs commit with the README and tracker updates.
 
 ### S5: Money and core value types (2026-12-06)
 
