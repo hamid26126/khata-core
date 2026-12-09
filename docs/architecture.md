@@ -96,7 +96,7 @@ Ali's balance is 120000 - 50000 = 70000 paisa, so he owes Rs 700. Summed across 
 
 ## Data model
 
-The diagram shows schema v1 as created by the migrations in `db/migrations` (session S4). Column lists are abridged to the ones that carry the design. Balance enforcement, immutability and Row-Level Security are added by later migrations (S7 and S14).
+The diagram shows schema v1 as created by the migrations in `db/migrations` (session S4). Column lists are abridged to the ones that carry the design. Balance enforcement and immutability are added by the S7 triggers described below, and Row-Level Security by a later migration (S14).
 
 ```mermaid
 erDiagram
@@ -170,6 +170,16 @@ Design points:
 - `postings.amount_minor` is a `bigint` and the sign carries debit or credit. A check constraint forbids zero amounts.
 - `postings.shop_id` is duplicated from the transaction so that Row-Level Security policies can be a simple equality check, and a composite foreign key ensures a posting, its transaction, its account and its party all belong to the same shop.
 - `transactions.reverses_id` is unique, which makes a second reversal of the same transaction impossible at the database level.
+
+### Integrity triggers (S7)
+
+The domain layer and the database enforce the same rules, so no code path can persist a bad transaction. The triggers are in `db/migrations/1796212804000_ledger-integrity-triggers.sql`.
+
+- **Balance.** A deferred constraint trigger on `transactions` runs at COMMIT and requires at least two postings, exactly one currency and a sum of zero. It runs at commit, so postings can be inserted one by one in any order. The sum is computed as a `numeric`, so it cannot overflow.
+- **Immutability.** `UPDATE` and `DELETE` on `transactions` and `postings`, and `TRUNCATE` on `postings`, are rejected with SQLSTATE `23001` and a hint to post a reversal.
+- **Closed once posted.** A posting can only be inserted in the database transaction that created its transaction. Otherwise a later balanced pair would pass the zero-sum check and still change history. A trigger forces `transactions.created_at` to `now()`, which is constant within a database transaction, and the posting guard compares against it.
+
+These rules bind every role, superusers included, unless someone disables triggers on purpose. Making the application role unable to do that is part of the tenancy work in S14.
 
 ## Tenancy
 
