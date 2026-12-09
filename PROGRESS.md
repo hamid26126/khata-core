@@ -4,8 +4,8 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S8** (not started)
-- Sessions completed: 7 of 44
+- Current session: **S9** (not started)
+- Sessions completed: 8 of 44
 - Last updated: 2026-12-10
 
 ## Session log
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S8: Ledger repository (2026-12-10)
+
+- Done: in `packages/db`, Kysely table types for schema v1 (`schema.ts`) and `LedgerRepository` with `post`, `get` and `listByAccount`, plus `createKysely` and a typed `RepositoryError`. `post` is atomic and maps taken ids, unknown or foreign-shop references and double reversals to error codes. `get` rebuilds through `buildTransaction`. `listByAccount` pages newest first with a keyset cursor and an optional party filter. 20 new integration tests, 65 in total against PostgreSQL 16. I broke the cursor direction, the date cast, the shop filter and the next-page check in turn and confirmed that a test fails each time.
+- Decisions: the repository lives in `packages/db` and depends on `@khata/ledger`, which stays free of I/O. Reads go back through the domain builder, so corrupted rows fail loudly instead of leaking out. `amount_minor` is typed as a string and dates are cast to text in SQL, so no `bigint` becomes a float and no date moves with the server time zone. Cursors are the last posting id, validated as a UUID, and callers treat them as opaque. Postings are returned debits first, since the posting order is not stored. Page size defaults to 50 with a maximum of 200.
+- Follow-ups: keyset paging on posting id assumes commit order matches id order, which is not guaranteed under concurrent writers; sync (S23) uses server sequence numbers instead. A transaction id that exists in another shop reports `TRANSACTION_EXISTS`, which hints at its existence; S14 revisits this with Row-Level Security. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(db): add Kysely ledger repository with atomic posting and paged account history`; plus a docs commit with the architecture, README and tracker updates.
 
 ### S7: Database-level balance enforcement (2026-12-10)
 
