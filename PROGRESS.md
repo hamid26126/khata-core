@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S7** (not started)
-- Sessions completed: 6 of 44
-- Last updated: 2026-12-07
+- Current session: **S8** (not started)
+- Sessions completed: 7 of 44
+- Last updated: 2026-12-10
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S7: Database-level balance enforcement (2026-12-10)
+
+- Done: migration `1796212804000_ledger-integrity-triggers.sql`. A deferred constraint trigger checks at COMMIT that each transaction has at least two postings, one currency and a zero sum. Triggers reject UPDATE and DELETE on `transactions` and `postings` and TRUNCATE on `postings`. A guard rejects postings added to a transaction that was committed earlier. New `integrity.integration.test.ts` with 19 tests that attack each rule directly in SQL. The S4 tests moved to shared fixtures (`packages/db/src/fixtures.ts`) that post balanced transactions. 45 integration tests now pass against PostgreSQL 16.
+- Decisions: the balance check is a deferred trigger on `transactions` only, since the guard guarantees all postings arrive in the same database transaction. That guard exists because a later balanced pair of postings would pass the zero-sum check and still rewrite history. It relies on `created_at` being forced to `now()` by a trigger. The sum is a `numeric` so two postings of the maximum `bigint` cannot overflow it. Immutability errors use SQLSTATE `23001` and balance errors `23514`. A separate TRUNCATE trigger on `transactions` was left out because the foreign key and the postings trigger already stop it, and the tests could not prove it separately. I disabled each remaining trigger in turn and confirmed that tests fail without it.
+- Follow-ups: the triggers bind superusers too, but a superuser can still disable them, so S14 must run the application as a role that is not the table owner. The ADR on immutability and corrections planned for S9 should cover this trigger design. The posting currency is not yet required to match the shop currency. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(db): enforce balance and immutability with triggers`; plus a docs commit with the architecture, README and tracker updates.
 
 ### S6: Transaction and posting domain model (2026-12-07)
 
