@@ -41,7 +41,7 @@ flowchart LR
 | `apps/api`               | HTTP API: auth, tenancy, transactions, parties, reports, sync endpoints.                | planned |
 | `apps/web`               | React client that reads and writes local storage first and syncs in the background.     | planned |
 | `db/migrations`          | Plain SQL migrations, the source of truth for the schema and its integrity rules.       | started |
-| `packages/db`            | Migration runner and the PostgreSQL integration test harness.                           | started |
+| `packages/db`            | Migration runner, Kysely ledger repository and the PostgreSQL integration test harness. | started |
 
 The domain package has no dependency on Fastify, Kysely or the browser. The same validation code runs on the device before an entry is queued and on the server before it is posted, so the two cannot disagree about what a valid transaction is.
 
@@ -180,6 +180,17 @@ The domain layer and the database enforce the same rules, so no code path can pe
 - **Closed once posted.** A posting can only be inserted in the database transaction that created its transaction. Otherwise a later balanced pair would pass the zero-sum check and still change history. A trigger forces `transactions.created_at` to `now()`, which is constant within a database transaction, and the posting guard compares against it.
 
 These rules bind every role, superusers included, unless someone disables triggers on purpose. Making the application role unable to do that is part of the tenancy work in S14.
+
+### Ledger repository (S8)
+
+`LedgerRepository` in `packages/db` is the only code that reads and writes ledger rows.
+
+- `post(shopId, transaction)` inserts the transaction and its postings in one database transaction, so the balance trigger decides at COMMIT and a rejected transaction leaves nothing behind. A taken id, an unknown or foreign-shop reference and a second reversal come back as typed `RepositoryError` codes.
+- `get(shopId, id)` rebuilds the transaction through the domain layer's `buildTransaction`, so stored data is held to the same rules as new data. Postings come back debits first; the order they were posted in is not kept.
+- `listByAccount(shopId, accountId, { limit, cursor, partyId })` returns an account's postings newest first. Paging is keyset on the posting id (a UUIDv7), so a page costs the same however deep it is and later inserts cannot shift it. The cursor is opaque to callers.
+- `bigint` amounts and `date` columns are cast in SQL, so neither floating point nor the server time zone can change a value.
+
+Posting ids follow insertion time, not commit time. Two writers committing out of order could in principle make a posting appear behind a cursor that has already passed it. The sync log in S23 uses server-assigned sequence numbers for exactly this reason.
 
 ## Tenancy
 

@@ -19,7 +19,7 @@ khata-core aims to be a ledger that stays correct and keeps working with no inte
 
 ## Status
 
-Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions, a local Postgres 16 via Docker Compose, the design documentation (architecture, the double-entry model and three decision records) and database schema v1: plain SQL migrations for shops, users, accounts, parties, transactions and postings, with integration tests that attack the constraints against a real PostgreSQL. The domain package has its first value types: an exact, currency-safe `Money` over `bigint` with PKR formatting, and distinct UUIDv7 id types, covered by unit and property tests. It also validates transactions in the pure domain layer: `buildTransaction` checks that postings balance to zero, share one currency and follow the debit and credit sign convention. The database enforces the same rules with triggers: transactions must balance at commit, and posted rows can never be updated, deleted or added to. A ledger repository comes next, and there is no API or client yet. See [docs/architecture.md](docs/architecture.md) for how it fits together, [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
+Early development. So far there is the repository scaffold (workspaces, strict TypeScript, linting, formatting, tests), CI on GitHub Actions, a local Postgres 16 via Docker Compose, the design documentation (architecture, the double-entry model and three decision records) and database schema v1: plain SQL migrations for shops, users, accounts, parties, transactions and postings, with integration tests that attack the constraints against a real PostgreSQL. The domain package has its first value types: an exact, currency-safe `Money` over `bigint` with PKR formatting, and distinct UUIDv7 id types, covered by unit and property tests. It also validates transactions in the pure domain layer: `buildTransaction` checks that postings balance to zero, share one currency and follow the debit and credit sign convention. The database enforces the same rules with triggers: transactions must balance at commit, and posted rows can never be updated, deleted or added to. A Kysely repository posts transactions atomically, reads them back through the same domain rules and pages through an account's history. There is no API or client yet. See [docs/architecture.md](docs/architecture.md) for how it fits together, [ROADMAP.md](ROADMAP.md) for the plan and [PROGRESS.md](PROGRESS.md) for what has been done.
 
 ## Stack
 
@@ -57,7 +57,7 @@ Useful scripts:
 apps/        Applications (API and web client, added in later sessions)
 packages/
   ledger/    Pure domain logic, no I/O
-  db/        Migration runner and integration test harness
+  db/        Migration runner, ledger repository, integration test harness
 db/
   migrations/  Plain SQL migrations (schema and integrity rules)
 docs/
