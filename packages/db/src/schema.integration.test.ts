@@ -1,12 +1,10 @@
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFixtures, SQLSTATE } from './fixtures.js';
 import { migrate } from './migrate.js';
 import { startTestDatabase, type TestDatabase } from './testing.js';
 
-const CHECK_VIOLATION = '23514';
-const UNIQUE_VIOLATION = '23505';
-const FOREIGN_KEY_VIOLATION = '23503';
-const NOT_NULL_VIOLATION = '23502';
+const { CHECK_VIOLATION, UNIQUE_VIOLATION, FOREIGN_KEY_VIOLATION, NOT_NULL_VIOLATION } = SQLSTATE;
 
 let db: TestDatabase;
 let pool: pg.Pool;
@@ -20,57 +18,17 @@ afterAll(async () => {
   await db.stop();
 });
 
-/** Asserts that a statement is rejected by PostgreSQL with the given SQLSTATE code. */
-async function expectViolation(statement: Promise<unknown>, code: string): Promise<void> {
-  await expect(statement).rejects.toMatchObject({ code });
-}
-
-async function insertId(sql: string, params: unknown[] = []): Promise<string> {
-  const result = await pool.query<{ id: string }>(`${sql} RETURNING id`, params);
-  const row = result.rows[0];
-  if (row === undefined) throw new Error('insert returned no row');
-  return row.id;
-}
-
-const newShop = (name = 'Test Shop') => insertId('INSERT INTO shops (name) VALUES ($1)', [name]);
-
-const newAccount = (shopId: string, code = 'cash') =>
-  insertId('INSERT INTO accounts (shop_id, code, name, type) VALUES ($1, $2, $2, $3)', [
-    shopId,
-    code,
-    'asset',
-  ]);
-
-const newParty = (shopId: string, kind = 'customer') =>
-  insertId('INSERT INTO parties (shop_id, kind, name) VALUES ($1, $2, $3)', [shopId, kind, 'Ali']);
-
-const newTransaction = (shopId: string, kind = 'credit_given') =>
-  insertId('INSERT INTO transactions (shop_id, kind, occurred_on) VALUES ($1, $2, $3)', [
-    shopId,
-    kind,
-    '2026-12-02',
-  ]);
-
-const newReversal = (shopId: string, reversesId: string) =>
-  insertId(
-    `INSERT INTO transactions (shop_id, kind, occurred_on, reverses_id)
-     VALUES ($1, 'reversal', '2026-12-03', $2)`,
-    [shopId, reversesId],
-  );
-
-const insertPosting = (
-  shopId: string,
-  transactionId: string,
-  accountId: string,
-  partyId: string | null,
-  amount: string | number | bigint = 100,
-  currency = 'PKR',
-) =>
-  pool.query(
-    `INSERT INTO postings (shop_id, transaction_id, account_id, party_id, amount_minor, currency)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [shopId, transactionId, accountId, partyId, amount.toString(), currency],
-  );
+const {
+  expectViolation,
+  insertId,
+  inTransaction,
+  newShop,
+  newAccount,
+  newParty,
+  insertTransaction,
+  insertPosting,
+  postTransaction,
+} = createFixtures(() => pool);
 
 describe('migrations', () => {
   it('create every table of schema v1', async () => {
@@ -102,6 +60,10 @@ describe('migrations', () => {
          WHERE table_schema = 'public' AND table_name <> 'pgmigrations'`,
       );
       expect(empty.rowCount).toBe(0);
+      const leftovers = await scratch.pool.query(
+        `SELECT proname FROM pg_proc WHERE proname LIKE 'ledger\\_%'`,
+      );
+      expect(leftovers.rowCount).toBe(0);
 
       await migrate(scratch.url, 'up');
       const restored = await scratch.pool.query(`SELECT to_regclass('public.postings') AS t`);
@@ -237,12 +199,12 @@ describe('accounts and parties', () => {
 describe('transactions', () => {
   it('only allow a known kind', async () => {
     const shop = await newShop();
-    await expectViolation(newTransaction(shop, 'gift'), CHECK_VIOLATION);
+    await expectViolation(postTransaction(shop, { kind: 'gift' }), CHECK_VIOLATION);
   });
 
   it('require reverses_id exactly for reversals', async () => {
     const shop = await newShop();
-    const original = await newTransaction(shop);
+    const original = await postTransaction(shop);
     await expectViolation(
       pool.query(
         `INSERT INTO transactions (shop_id, kind, occurred_on) VALUES ($1, 'reversal', '2026-12-03')`,
@@ -258,14 +220,19 @@ describe('transactions', () => {
       ),
       CHECK_VIOLATION,
     );
-    await expect(newReversal(shop, original)).resolves.toEqual(expect.any(String));
+    await expect(
+      postTransaction(shop, { kind: 'reversal', reversesId: original }),
+    ).resolves.toEqual(expect.any(String));
   });
 
   it('cannot reverse a transaction twice', async () => {
     const shop = await newShop();
-    const original = await newTransaction(shop);
-    await newReversal(shop, original);
-    await expectViolation(newReversal(shop, original), UNIQUE_VIOLATION);
+    const original = await postTransaction(shop);
+    await postTransaction(shop, { kind: 'reversal', reversesId: original });
+    await expectViolation(
+      postTransaction(shop, { kind: 'reversal', reversesId: original }),
+      UNIQUE_VIOLATION,
+    );
   });
 
   it('cannot reverse itself', async () => {
@@ -284,8 +251,11 @@ describe('transactions', () => {
   it('cannot reverse a transaction that belongs to another shop', async () => {
     const shopA = await newShop();
     const shopB = await newShop();
-    const original = await newTransaction(shopA);
-    await expectViolation(newReversal(shopB, original), FOREIGN_KEY_VIOLATION);
+    const original = await postTransaction(shopA);
+    await expectViolation(
+      postTransaction(shopB, { kind: 'reversal', reversesId: original }),
+      FOREIGN_KEY_VIOLATION,
+    );
   });
 
   it('require an occurrence date', async () => {
@@ -297,16 +267,20 @@ describe('transactions', () => {
   });
 });
 
+// Each posting is inserted inside the database transaction that creates its transaction, because
+// the S7 guard rejects postings added later. Statements that fail roll the whole attempt back.
 describe('postings', () => {
   it('accept debits, credits and party-less lines', async () => {
     const shop = await newShop();
     const receivables = await newAccount(shop, 'receivables');
     const sales = await newAccount(shop, 'sales');
     const party = await newParty(shop);
-    const tx = await newTransaction(shop);
-
-    await insertPosting(shop, tx, receivables, party, 120000);
-    await insertPosting(shop, tx, sales, null, -120000);
+    const tx = await inTransaction(async (client) => {
+      const id = await insertTransaction(client, shop);
+      await insertPosting(client, shop, id, receivables, party, 120000);
+      await insertPosting(client, shop, id, sales, null, -120000);
+      return id;
+    });
 
     const { rows } = await pool.query<{ total: string }>(
       'SELECT sum(amount_minor)::text AS total FROM postings WHERE transaction_id = $1',
@@ -318,9 +292,12 @@ describe('postings', () => {
   it('store amounts at the extremes of bigint without loss', async () => {
     const shop = await newShop();
     const account = await newAccount(shop);
-    const tx = await newTransaction(shop);
-    await insertPosting(shop, tx, account, null, 9223372036854775807n);
-    await insertPosting(shop, tx, account, null, -9223372036854775807n);
+    const tx = await inTransaction(async (client) => {
+      const id = await insertTransaction(client, shop);
+      await insertPosting(client, shop, id, account, null, 9223372036854775807n);
+      await insertPosting(client, shop, id, account, null, -9223372036854775807n);
+      return id;
+    });
     const { rows } = await pool.query<{ amount_minor: string }>(
       'SELECT amount_minor::text FROM postings WHERE transaction_id = $1 ORDER BY amount_minor DESC',
       [tx],
@@ -334,19 +311,33 @@ describe('postings', () => {
   it('reject zero amounts and malformed currencies', async () => {
     const shop = await newShop();
     const account = await newAccount(shop);
-    const tx = await newTransaction(shop);
-    await expectViolation(insertPosting(shop, tx, account, null, 0), CHECK_VIOLATION);
-    await expectViolation(insertPosting(shop, tx, account, null, 100, 'rupee'), CHECK_VIOLATION);
+    const attempt = (amount: number, currency: string) =>
+      inTransaction(async (client) => {
+        const id = await insertTransaction(client, shop);
+        await insertPosting(client, shop, id, account, null, amount, currency);
+      });
+    await expectViolation(attempt(0, 'PKR'), CHECK_VIOLATION);
+    await expectViolation(attempt(100, 'rupee'), CHECK_VIOLATION);
   });
 
   it('reject an unknown transaction, account or party', async () => {
     const shop = await newShop();
     const account = await newAccount(shop);
-    const tx = await newTransaction(shop);
     const unknown = '018f6b2e-7c3a-7a11-8b2d-0000000000ff';
-    await expectViolation(insertPosting(shop, unknown, account, null), FOREIGN_KEY_VIOLATION);
-    await expectViolation(insertPosting(shop, tx, unknown, null), FOREIGN_KEY_VIOLATION);
-    await expectViolation(insertPosting(shop, tx, account, unknown), FOREIGN_KEY_VIOLATION);
+    const attempt = (target: { transaction?: string; account?: string; party?: string }) =>
+      inTransaction(async (client) => {
+        const id = await insertTransaction(client, shop);
+        await insertPosting(
+          client,
+          shop,
+          target.transaction ?? id,
+          target.account ?? account,
+          target.party ?? null,
+        );
+      });
+    await expectViolation(attempt({ transaction: unknown }), FOREIGN_KEY_VIOLATION);
+    await expectViolation(attempt({ account: unknown }), FOREIGN_KEY_VIOLATION);
+    await expectViolation(attempt({ party: unknown }), FOREIGN_KEY_VIOLATION);
   });
 
   it('cannot mix rows of different shops', async () => {
@@ -354,27 +345,38 @@ describe('postings', () => {
     const shopB = await newShop();
     const accountA = await newAccount(shopA);
     const partyA = await newParty(shopA);
-    const txA = await newTransaction(shopA);
     const accountB = await newAccount(shopB);
-    const txB = await newTransaction(shopB);
+    const txA = await postTransaction(shopA);
 
     // Posting in shop B that points at shop A's transaction, account or party.
-    await expectViolation(insertPosting(shopB, txA, accountB, null), FOREIGN_KEY_VIOLATION);
-    await expectViolation(insertPosting(shopB, txB, accountA, null), FOREIGN_KEY_VIOLATION);
-    await expectViolation(insertPosting(shopB, txB, accountB, partyA), FOREIGN_KEY_VIOLATION);
-    // The legitimate same-shop posting still works.
-    await insertPosting(shopA, txA, accountA, partyA);
-  });
-
-  it('cannot outlive their transaction or account', async () => {
-    const shop = await newShop();
-    const account = await newAccount(shop);
-    const tx = await newTransaction(shop);
-    await insertPosting(shop, tx, account, null);
     await expectViolation(
-      pool.query('DELETE FROM transactions WHERE id = $1', [tx]),
+      inTransaction((client) => insertPosting(client, shopB, txA, accountB, null)),
       FOREIGN_KEY_VIOLATION,
     );
+    const inShopB = (account: string, party: string | null) =>
+      inTransaction(async (client) => {
+        const id = await insertTransaction(client, shopB);
+        await insertPosting(client, shopB, id, account, party);
+      });
+    await expectViolation(inShopB(accountA, null), FOREIGN_KEY_VIOLATION);
+    await expectViolation(inShopB(accountB, partyA), FOREIGN_KEY_VIOLATION);
+
+    // The legitimate same-shop posting still works.
+    await inTransaction(async (client) => {
+      const id = await insertTransaction(client, shopA);
+      await insertPosting(client, shopA, id, accountA, partyA, 100);
+      await insertPosting(client, shopA, id, accountA, null, -100);
+    });
+  });
+
+  it('cannot outlive their account', async () => {
+    const shop = await newShop();
+    const account = await newAccount(shop);
+    await inTransaction(async (client) => {
+      const id = await insertTransaction(client, shop);
+      await insertPosting(client, shop, id, account, null, 100);
+      await insertPosting(client, shop, id, account, null, -100);
+    });
     await expectViolation(
       pool.query('DELETE FROM accounts WHERE id = $1', [account]),
       FOREIGN_KEY_VIOLATION,
