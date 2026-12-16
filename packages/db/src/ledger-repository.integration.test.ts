@@ -237,7 +237,10 @@ describe('post failures', () => {
       creditGiven(ledger, 5n, {
         kind: 'reversal',
         reversesId: original.id,
-        postings: [credit(ledger.receivables, rs(5n)), debit(ledger.sales, rs(5n))],
+        postings: [
+          credit(ledger.receivables, rs(5n), ledger.customer),
+          debit(ledger.sales, rs(5n)),
+        ],
       });
     await repo.post(ledger.shop, await reverse());
     await expectRepositoryError(repo.post(ledger.shop, await reverse()), 'ALREADY_REVERSED');
