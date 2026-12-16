@@ -48,7 +48,9 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16-alpine
+        # The official image from the AWS public mirror: Docker Hub rate-limits anonymous pulls
+        # from shared runners, which failed this job with HTTP 429 before any test ran.
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: khata
           POSTGRES_PASSWORD: khata
