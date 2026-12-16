@@ -181,6 +181,14 @@ The domain layer and the database enforce the same rules, so no code path can pe
 
 These rules bind every role, superusers included, unless someone disables triggers on purpose. Making the application role unable to do that is part of the tenancy work in S14.
 
+### Reversals and corrections (S9)
+
+[ADR 0004](adr/0004-immutable-ledger-and-reversals.md) explains the model. In short, a mistake is cancelled by a `reversal` transaction that mirrors the original, and a correction is a reversal plus a replacement posted together.
+
+- The domain function `reverseTransaction` builds the mirror image. It refuses to reverse a reversal.
+- A second deferred constraint trigger (`transactions_reversal_mirrors`) checks at COMMIT that a reversal's postings are exactly the original's with the signs flipped, compared as multisets, and that the target is not itself a reversal. The unique index on `reverses_id` allows one reversal per transaction.
+- `LedgerRepository.reverse`, `correct` and `findReversal` wrap this. `correct` posts the reversal and the replacement in one database transaction. Both return the stored form of what they wrote.
+
 ### Ledger repository (S8)
 
 `LedgerRepository` in `packages/db` is the only code that reads and writes ledger rows.
@@ -238,3 +246,4 @@ These are the properties the tests exist to protect.
 - [ADR 0001: Monorepo and stack](adr/0001-monorepo-and-stack.md)
 - [ADR 0002: Money as integer minor units](adr/0002-money-as-integer-minor-units.md)
 - [ADR 0003: Plain SQL migrations with node-pg-migrate](adr/0003-plain-sql-migrations.md)
+- [ADR 0004: Immutable ledger, corrected by reversals](adr/0004-immutable-ledger-and-reversals.md)
