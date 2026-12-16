@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S9** (not started)
-- Sessions completed: 8 of 44
-- Last updated: 2026-12-10
+- Current session: **S10** (not started)
+- Sessions completed: 9 of 44
+- Last updated: 2026-12-17
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S9: Reversals and corrections (2026-12-17)
+
+- Done: `reverseTransaction` in `packages/ledger` (mirror image, refuses to reverse a reversal). Migration `1796212805000_reversal-mirror-trigger.sql` with a deferred trigger that requires a reversal's postings to be the exact negation of the original's, as multisets, and rejects reversals of reversals. `LedgerRepository.reverse`, `correct` (reversal plus replacement in one database transaction) and `findReversal`, with new error codes `INVALID_REVERSAL`, `INVALID_CORRECTION` and `TRANSACTION_NOT_FOUND`. ADR 0004 on immutability and corrections. 8 new unit tests (117 in total) and 15 new integration tests (80 in total). The trigger tests write reversals by hand in SQL, bypassing the repository. I broke the multiset comparison, the reversal-of-reversal check and the atomicity of `correct` in turn and confirmed that a test fails each time; the first of these needed a stronger test before it was caught.
+- Decisions: the database checks that a reversal mirrors its original, not only the application, so a buggy or hostile writer cannot cancel the wrong amount. The comparison uses `numeric` so negating the smallest 64-bit amount cannot overflow. Reversals cannot be reversed, since that would silently re-apply the mistake; the way to redo something is a new transaction. `reverse` and `correct` return the stored form (re-read after writing), because posting order is not stored and callers should hold exactly what later reads return. The reversal carries the date of the correction, never the original's date. The S4 fixture that posts a reversal now flips the signs, as the new trigger requires.
+- Follow-ups: a replacement is not linked to the transaction it replaces; a `corrects_id` column can be added if the UI needs it. Staff permissions for reversal come with S15. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(ledger): build reversals as the exact mirror of a transaction`; `feat(db): require reversals to mirror their original and add reverse and correct`; plus a docs commit with ADR 0004, the architecture, README and tracker updates.
 
 ### S8: Ledger repository (2026-12-10)
 
