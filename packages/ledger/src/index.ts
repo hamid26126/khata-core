@@ -10,6 +10,7 @@ export {
   type TransactionId,
 } from './ids.js';
 export { MAX_AMOUNT_MINOR, MIN_AMOUNT_MINOR, Money, type MoneyJson } from './money.js';
+export { reverseTransaction, type ReversalInput } from './reversal.js';
 export {
   buildTransaction,
   credit,
