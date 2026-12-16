@@ -123,8 +123,10 @@ export function createFixtures(getPool: () => pg.Pool) {
     const creditAccount = await accountFor(shopId, 'fixture_credit');
     return inTransaction(async (client) => {
       const id = await insertTransaction(client, shopId, options.kind, options.reversesId ?? null);
-      await insertPosting(client, shopId, id, debitAccount, null, amount);
-      await insertPosting(client, shopId, id, creditAccount, null, -amount);
+      // A reversal must mirror its original, so it flips the signs of the usual pair.
+      const sign = options.reversesId === undefined ? 1n : -1n;
+      await insertPosting(client, shopId, id, debitAccount, null, sign * amount);
+      await insertPosting(client, shopId, id, creditAccount, null, -sign * amount);
       return id;
     });
   }
