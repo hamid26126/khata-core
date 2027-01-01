@@ -53,6 +53,12 @@ export interface AccountEntry {
   readonly memo?: string;
   readonly partyId?: PartyId;
   readonly amount: Money;
+  /**
+   * Running balance once this posting was recorded: the sum of it and every earlier posting of
+   * the same account and currency, and of the same party when the list is filtered by party.
+   * "Earlier" means recorded before, not dated before.
+   */
+  readonly balanceAfter: Money;
 }
 
 export interface AccountPage {
@@ -264,6 +270,11 @@ export class LedgerRepository {
         't.kind',
         't.memo',
         sql<string>`t.occurred_on::text`.as('occurred_on'),
+        // Window functions run after WHERE, and a cursor only removes newer postings, so every
+        // page still sums from the first posting. That makes a page cost grow with history.
+        sql<string>`(sum(p.amount_minor) OVER (PARTITION BY p.currency ORDER BY p.id))::text`.as(
+          'balance_after',
+        ),
       ])
       .where('p.shop_id', '=', shopId)
       .where('p.account_id', '=', account);
@@ -285,6 +296,7 @@ export class LedgerRepository {
       ...(row.memo === null ? {} : { memo: row.memo }),
       ...(row.party_id === null ? {} : { partyId: parsePartyId(row.party_id) }),
       amount: Money.of(BigInt(row.amount_minor), row.currency),
+      balanceAfter: Money.of(BigInt(row.balance_after), row.currency),
     }));
     const last = entries.at(-1);
     return rows.length > limit && last !== undefined

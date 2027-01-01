@@ -1,4 +1,10 @@
 export {
+  type BalanceOptions,
+  BalanceQueries,
+  type TrialBalance,
+  type TrialBalanceLine,
+} from './balances.js';
+export {
   type AccountEntry,
   type AccountPage,
   createKysely,
