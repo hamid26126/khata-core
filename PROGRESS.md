@@ -4,8 +4,8 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S11** (not started)
-- Sessions completed: 10 of 44
+- Current session: **S12** (not started)
+- Sessions completed: 11 of 44
 - Last updated: 2027-01-01
 
 ## Session log
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S11: Fastify app skeleton (2027-01-01)
+
+- Done: new `apps/api` with `buildApp`, Zod-validated configuration, pino logging with request ids, `/health`, `/ready` and graceful shutdown on SIGINT and SIGTERM. 21 new unit tests and 2 integration tests. The server was also started against a real database, answered `/ready` and stopped on SIGTERM.
+- Decisions: `tsx` runs the TypeScript sources, because Node's type stripping does not resolve the `.js` import specifiers used in the packages. A caller's request id is reused only if it matches a short safe pattern, so it cannot inject text into logs. The listen address defaults to localhost. Readiness runs `SELECT 1` with a time limit and hides the reason from the response.
+- Follow-ups: readiness does not check for pending migrations. Error responses are still Fastify's defaults (S12). The production build and start command are S40. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(api): add Fastify skeleton with config, health checks and graceful shutdown`; plus a docs commit with the architecture, README and tracker updates.
 
 ### S10: Balances and trial balance (2027-01-01)
 

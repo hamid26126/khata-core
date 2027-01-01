@@ -210,6 +210,15 @@ Posting ids follow insertion time, not commit time. Two writers committing out o
 
 The cost of a balance, and of each history page with its running balance, grows with the number of postings behind it. The load tests in S39 decide whether snapshots are worth their complexity.
 
+## API process (S11)
+
+`apps/api` is a Fastify app. `buildApp` wires the routes without listening, so tests drive it in process, and `server.ts` adds the configuration, the connection pool and signal handling.
+
+- **Configuration** is read once at start and validated with Zod. A missing or malformed variable stops the process, and the message never repeats values.
+- **Request ids.** A caller's `x-request-id` is reused when it is short and plain, otherwise one is generated. It is returned in the response and logged as `requestId`.
+- **Health and readiness.** `/health` says the process is up and never touches the database. `/ready` runs a query with a time limit and answers 503 without the reason, which goes to the log. It does not check that migrations have been applied.
+- **Shutdown.** On SIGINT or SIGTERM the server stops accepting connections, finishes requests in flight, closes the pool and exits. A deadline forces a non-zero exit if that hangs.
+
 ## Tenancy
 
 Every table that holds shop data has a `shop_id` column. Isolation is enforced by PostgreSQL Row-Level Security, not only by application `WHERE` clauses.
