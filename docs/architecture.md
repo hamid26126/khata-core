@@ -219,6 +219,19 @@ The cost of a balance, and of each history page with its running balance, grows 
 - **Health and readiness.** `/health` says the process is up and never touches the database. `/ready` runs a query with a time limit and answers 503 without the reason, which goes to the log. It does not check that migrations have been applied.
 - **Shutdown.** On SIGINT or SIGTERM the server stops accepting connections, finishes requests in flight, closes the pool and exits. A deadline forces a non-zero exit if that hangs.
 
+## Errors, validation and API description (S12)
+
+Every failed request gets the same body, `{ "error": { "code", "message", "details?" } }`, and one function (`mapError`) decides its status:
+
+- Request schemas are Zod schemas. A failure is `400 VALIDATION_FAILED` with one entry in `details` per problem. Routes use strict objects, so a misspelt field is an error and not silently dropped.
+- Domain and repository errors keep their own codes: 404 for a missing transaction, 409 for a conflict with what is stored, 422 for input that breaks a ledger rule. The tables are typed over the code unions, so a new code cannot be added without choosing a status.
+- Client errors raised by Fastify (bad JSON, body too large, unknown media type) are wrapped in the same body.
+- Anything else is `500 INTERNAL_ERROR` with a fixed message, and the cause is logged. This includes a response that does not match its own schema.
+
+The same schemas generate an OpenAPI 3.1 document, served at `/openapi.json`, so the description follows the code.
+
+A `LedgerError` raised while reading back corrupted rows would be reported as 422 although the fault is ours. The database constraints make such rows very unlikely.
+
 ## Tenancy
 
 Every table that holds shop data has a `shop_id` column. Isolation is enforced by PostgreSQL Row-Level Security, not only by application `WHERE` clauses.

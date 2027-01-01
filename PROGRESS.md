@@ -4,8 +4,8 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S12** (not started)
-- Sessions completed: 11 of 44
+- Current session: **S13** (not started)
+- Sessions completed: 12 of 44
 - Last updated: 2027-01-01
 
 ## Session log
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S12: Error model and validation (2027-01-01)
+
+- Done: `mapError` and `AppError` in `apps/api`, a central error and not-found handler, Zod request and response schemas through `fastify-type-provider-zod`, and an OpenAPI 3.1 document at `/openapi.json`.
+- Decisions: status tables are typed over the domain code unions, so a new code fails the type check until it has a status. Only errors known to be safe pass their message to the caller; a status code on an unknown error is ignored. Request bodies should be strict objects.
+- Follow-ups: `LedgerError` from reading corrupted rows would map to 422. Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(api): add a consistent error envelope, Zod validation and OpenAPI`; plus a docs commit with the architecture, README and tracker updates.
 
 ### S11: Fastify app skeleton (2027-01-01)
 

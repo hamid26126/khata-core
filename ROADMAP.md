@@ -25,7 +25,7 @@ Legend: each session lists the outcome. Tests are part of every session, not a s
 ## Week 3: API foundation, auth, tenancy
 
 - [x] **S11. Fastify app skeleton.** App factory, config loading with Zod, pino logging, request IDs, health and readiness endpoints, graceful shutdown.
-- [ ] **S12. Error model and validation.** Typed domain errors, central error handler, consistent error envelope, Zod request validation, OpenAPI generation.
+- [x] **S12. Error model and validation.** Typed domain errors, central error handler, consistent error envelope, Zod request validation, OpenAPI generation.
 - [ ] **S13. Authentication.** Registration (creates a shop and owner), login, argon2 hashing, JWT access tokens, rotating refresh tokens with reuse detection. Tests for the token lifecycle.
 - [ ] **S14. Multi-tenancy with Row-Level Security.** RLS policies on every tenant table, per-request tenant context, tests proving one shop can never read or write another shop's data (including via crafted IDs).
 - [ ] **S15. Roles and authorization.** Owner and staff roles, permission checks (staff cannot reverse transactions or manage users), user invitation endpoint. ADR 0005 on tenancy and authorization.
