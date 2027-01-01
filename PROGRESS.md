@@ -4,9 +4,9 @@ This file is updated at the end of every working session. It is how the next ses
 
 ## Status
 
-- Current session: **S10** (not started)
-- Sessions completed: 9 of 44
-- Last updated: 2026-12-17
+- Current session: **S11** (not started)
+- Sessions completed: 10 of 44
+- Last updated: 2027-01-01
 
 ## Session log
 
@@ -19,6 +19,13 @@ Newest entries go at the top. Format for each entry:
 - Follow-ups: anything left over for later (or "none")
 - Commits: short hashes and messages
 ```
+
+### S10: Balances and trial balance (2027-01-01)
+
+- Done: `BalanceQueries` in `packages/db` with `accountBalance` (optionally for one party) and `trialBalance` (per currency, with debit and credit totals). `listByAccount` entries now carry `balanceAfter`. 9 new integration tests (89 in total), including a fast-check property that runs random credits, payments, reversals and corrections against PostgreSQL, checks the trial balance after every step and compares all balances with an in-memory model.
+- Decisions: balances are summed from the postings on every read, never stored, so they cannot drift. Running balances follow recording order, which matches the history paging. A party balance is asked for on a named account, because parties are not accounts. `accountBalance` is in the shop's currency; the trial balance shows every currency and never adds two together.
+- Follow-ups: the posting currency is still not required to match the shop currency (noted in S7), so a stray currency shows in the trial balance but not in `accountBalance`. Each history page now sums all earlier postings; review in S39. No date-bounded balances yet (S19, S31). Hamid still needs to run `npm run dev:db` and `npm run test:integration` once locally with Docker.
+- Commits: `feat(db): add account balances, running balances and a trial balance`; plus a docs commit with the architecture, README and tracker updates.
 
 ### S9: Reversals and corrections (2026-12-17)
 

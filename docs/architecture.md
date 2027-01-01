@@ -195,10 +195,20 @@ These rules bind every role, superusers included, unless someone disables trigge
 
 - `post(shopId, transaction)` inserts the transaction and its postings in one database transaction, so the balance trigger decides at COMMIT and a rejected transaction leaves nothing behind. A taken id, an unknown or foreign-shop reference and a second reversal come back as typed `RepositoryError` codes.
 - `get(shopId, id)` rebuilds the transaction through the domain layer's `buildTransaction`, so stored data is held to the same rules as new data. Postings come back debits first; the order they were posted in is not kept.
-- `listByAccount(shopId, accountId, { limit, cursor, partyId })` returns an account's postings newest first. Paging is keyset on the posting id (a UUIDv7), so a page costs the same however deep it is and later inserts cannot shift it. The cursor is opaque to callers.
+- `listByAccount(shopId, accountId, { limit, cursor, partyId })` returns an account's postings newest first. Paging is keyset on the posting id (a UUIDv7), so later inserts cannot shift a page. The cursor is opaque to callers. Each entry carries `balanceAfter`, the running balance in recording order.
 - `bigint` amounts and `date` columns are cast in SQL, so neither floating point nor the server time zone can change a value.
 
 Posting ids follow insertion time, not commit time. Two writers committing out of order could in principle make a posting appear behind a cursor that has already passed it. The sync log in S23 uses server-assigned sequence numbers for exactly this reason.
+
+### Balances and trial balance (S10)
+
+`BalanceQueries` in `packages/db` derives every figure from the postings at read time. No balance is stored, so none can drift from its entries.
+
+- `accountBalance(shopId, accountId, { partyId })` returns one account's balance in the shop's currency, for everyone or for one customer or supplier.
+- `trialBalance(shopId)` returns every account's net balance with total debits and total credits, separately for each currency.
+- Running balances follow recording order, not `occurred_on`: a back-dated entry appears where it was written down, as it would in a paper khata.
+
+The cost of a balance, and of each history page with its running balance, grows with the number of postings behind it. The load tests in S39 decide whether snapshots are worth their complexity.
 
 ## Tenancy
 
